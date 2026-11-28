@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>mlx-video Studio</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23121417'/%3E%3Cpolygon points='24,18 48,32 24,46' fill='%23F59E0B'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar (48px) -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark"></span>
+        <span>mlx-video</span>
+      </div>
+
+      <nav class="top-nav" aria-label="Primary navigation">
+        <button class="top-nav-btn active" data-view="studio">Studio</button>
+        <button class="top-nav-btn" data-view="models">Models &amp; LoRA</button>
+        <button class="top-nav-btn" data-view="gallery">Gallery</button>
+      </nav>
+
+      <div class="topbar-right">
+        <div class="memory-pill mono" id="memoryPill" title="Apple Silicon Unified Memory">
+          <span class="status-dot" id="memoryDot"></span>
+          <span id="memoryText">MLX · -- / -- GB</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-area">
+      <!-- ==================== VIEW 1: STUDIO ==================== -->
+      <section class="view active" id="view-studio">
+        <aside class="studio-inspector">
+          <div class="mode-tabs">
+            <button class="mode-tab active" data-mode="t2v">T2V</button>
+            <button class="mode-tab" data-mode="i2v">I2V</button>
+            <button class="mode-tab" data-mode="a2v">A2V</button>
+          </div>
+
+          <div class="sub-tabs">
+            <button class="sub-tab active" data-subtab="basic">Basic</button>
+            <button class="sub-tab" data-subtab="guidance">Guidance</button>
+            <button class="sub-tab" data-subtab="lora">LoRA &amp; VAE</button>
+          </div>
+
+          <div class="inspector-body">
+            <!-- SUBTAB: BASIC -->
+            <div class="inspector-pane active" id="pane-basic">
+              <div class="section">
+                <div class="section-header">
+                  <span class="section-title">Model</span>
+                  <span class="section-hint mono" id="modelPrecisionHint">MLX · LTX-2.3</span>
+                </div>
+                <select class="select" id="modelSelect">
+                  <option value="prince-canuma/LTX-2.3-distilled" data-family="ltx" data-pipeline="distilled">LTX-2.3 19B Distilled</option>
+                  <option value="prince-canuma/LTX-2.3-dev" data-family="ltx" data-pipeline="dev-two-stage-hq">LTX-2.3 19B Dev</option>
+                  <option value="prince-canuma/LTX-2-distilled" data-family="ltx" data-pipeline="distilled">LTX-2 19B Distilled</option>
+                  <option value="prince-canuma/LTX-2-dev" data-family="ltx" data-pipeline="dev">LTX-2 19B Dev</option>
+                  <option value="Wan-AI/Wan2.2-I2V-A14B" data-family="wan">Wan2.2 I2V-14B</option>
+                  <option value="Wan-AI/Wan2.2-T2V-A14B" data-family="wan">Wan2.2 T2V-14B</option>
+                  <option value="Wan-AI/Wan2.1-T2V-14B" data-family="wan">Wan2.1 T2V-14B</option>
+                </select>
+
+                <div class="field wan-only" style="display:none;margin-top:4px;">
+                  <span class="field-label">Local Model Directory (--model-dir)</span>
+                  <input class="input mono" id="wanModelDir" placeholder="/path/to/wan22_mlx" />
+                </div>
+
+                <!-- LTX Pipeline -->
+                <div class="field ltx-only">
+                  <div class="section-header" style="margin-top:4px;">
+                    <span class="section-title">Pipeline</span>
+                  </div>
+                  <div class="segmented" data-segmented="pipeline">
+                    <button class="seg-btn active" data-val="distilled">Distilled</button>
+                    <button class="seg-btn" data-val="dev">Dev</button>
+                    <button class="seg-btn" data-val="dev-two-stage">2-Stage</button>
+                    <button class="seg-btn" data-val="dev-two-stage-hq">2-Stage HQ</button>
+                  </div>
+                </div>
+
+                <!-- Wan Scheduler -->
+                <div class="field wan-only" style="display:none;">
+                  <div class="section-header" style="margin-top:4px;">
+                    <span class="section-title">Scheduler</span>
+                    <span class="section-hint mono">FLOW-MATCH</span>
+                  </div>
+                  <div class="segmented" data-segmented="scheduler">
+                    <button class="seg-btn active" data-val="unipc">UniPC</button>
+                    <button class="seg-btn" data-val="dpm++">DPM++</button>
+                    <button class="seg-btn" data-val="euler">Euler</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Audio Conditioning (A2V) -->
+              <div class="section" id="audioCondSection" style="display:none;">
+                <div class="section-header">
+                  <span class="section-title">Audio Conditioning</span>
+                  <span class="section-hint mono">WAV / MP3</span>
+                </div>
+                <input type="file" id="audioFileInput" class="hidden-file-input" accept=".wav,.mp3,.m4a,.flac,.ogg" />
+                <button class="dropzone-compact" id="audioUploadBtn" type="button">
+                  <span>+ Attach Audio File</span>
+                  <span class="mono" style="color:var(--text-muted);font-size:10.5px;">--audio-file</span>
+                </button>
+                <div class="audio-card" id="audioCard" style="display:none;">
+                  <div class="lora-card-top">
+                    <span class="lora-name mono" id="audioFileName"></span>
+                    <button class="mini-icon-btn" id="clearAudioBtn" title="Remove audio">×</button>
+                  </div>
+                  <div class="mini-wave" id="miniAudioWave"></div>
+                  <div class="field">
+                    <span class="field-label">Start Time (sec)</span>
+                    <input class="input mono" id="audioStartTime" type="number" step="0.5" min="0" value="0.0" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Image Conditioning (I2V / optional A2V) -->
+              <div class="section" id="imageCondSection" style="display:none;">
+                <div class="section-header">
+                  <span class="section-title" id="imageCondTitle">Start Frame</span>
+                  <span class="section-hint mono">PNG / JPG</span>
+                </div>
+                <input type="file" id="startFrameInput" class="hidden-file-input" accept=".png,.jpg,.jpeg,.webp" />
+                <input type="file" id="endFrameInput" class="hidden-file-input" accept=".png,.jpg,.jpeg,.webp" />
+
+                <button class="dropzone-compact" id="startFrameUploadBtn" type="button">
+                  <span>+ Choose Start Frame</span>
+                  <span class="mono" style="color:var(--text-muted);font-size:10.5px;">--image</span>
+                </button>
+
+                <div class="frame-card" id="startFrameCard" style="display:none;">
+                  <div class="frame-thumb-wrap">
+                    <img id="startFrameImg" src="" alt="Start frame" />
+                    <div class="frame-actions">
+                      <button class="mini-icon-btn" id="replaceStartFrameBtn" title="Replace">⇄</button>
+                      <button class="mini-icon-btn" id="clearStartFrameBtn" title="Remove">×</button>
+                    </div>
+                  </div>
+                  <div class="frame-meta">
+                    <span class="mono" id="startFrameName" style="color:var(--text-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+                  </div>
+                </div>
+
+                <div class="slider-wrap ltx-only" id="imgStrengthWrap">
+                  <div class="field-label">
+                    <span>Image Strength</span>
+                    <span class="field-value mono" data-display="imageStrength">1.00</span>
+                  </div>
+                  <input type="range" class="slider" id="imageStrength" min="0" max="1" step="0.05" value="1.0" />
+                </div>
+
+                <div class="field ltx-only" id="imgFrameIdxField">
+                  <span class="field-label">Condition Frame Index (--image-frame-idx)</span>
+                  <input class="input mono" id="imageFrameIdx" type="number" min="0" max="512" value="0" />
+                </div>
+
+                <button class="dropzone-compact ltx-only" id="endFrameUploadBtn" type="button">
+                  <span>+ Add End Frame</span>
+                  <span class="mono" style="color:var(--text-muted);font-size:10.5px;">--end-image</span>
+                </button>
+
+                <div class="frame-card ltx-only" id="endFrameCard" style="display:none;">
+                  <div class="frame-thumb-wrap">
+                    <img id="endFrameImg" src="" alt="End frame" />
+                    <div class="frame-actions">
+                      <button class="mini-icon-btn" id="clearEndFrameBtn" title="Remove">×</button>
+                    </div>
+                  </div>
+                  <div class="frame-meta">
+                    <span class="mono" id="endFrameName" style="color:var(--text-primary);"></span>
+                    <span class="mono" style="color:var(--text-muted);">END</span>
+                  </div>
+                </div>
+
+                <div class="slider-wrap ltx-only" id="endImgStrengthWrap" style="display:none;">
+                  <div class="field-label">
+                    <span>End Frame Strength</span>
+                    <span class="field-value mono" data-display="endImageStrength">1.00</span>
+                  </div>
+                  <input type="range" class="slider" id="endImageStrength" min="0" max="1" step="0.05" value="1.0" />
+                </div>
+              </div>
+
+              <!-- Output Dimensions & Seed -->
+              <div class="section">
+                <div class="section-header">
+                  <span class="section-title">Output</span>
+                  <span class="section-hint mono" id="resolutionReadout">896 × 512 · ÷64</span>
+                </div>
+                <div class="aspect-grid" id="aspectGrid">
+                  <button class="aspect-btn" type="button" data-aspect="1:2">
+                    <span class="aspect-rect" style="width:11px;height:22px;"></span>
+                    <span class="mono">1:2</span>
+                  </button>
+                  <button class="aspect-btn" type="button" data-aspect="9:16">
+                    <span class="aspect-rect" style="width:12px;height:21px;"></span>
+                    <span class="mono">9:16</span>
+                  </button>
+                  <button class="aspect-btn" type="button" data-aspect="2:3">
+                    <span class="aspect-rect" style="width:14px;height:21px;"></span>
+                    <span class="mono">2:3</span>
+                  </button>
+                  <button class="aspect-btn" type="button" data-aspect="3:4">
+                    <span class="aspect-rect" style="width:15px;height:20px;"></span>
+                    <span class="mono">3:4</span>
+                  </button>
+                  <button class="aspect-btn" type="button" data-aspect="4:5">
+                    <span class="aspect-rect" style="width:16px;height:20px;"></span>
+                    <span class="mono">4:5</span>
+                  </button>
+                  <button class="aspect-btn" type="button" data-aspect="1:1">
+                    <span class="aspect-rect" style="width:18px;height:18px;"></span>
+                    <span class="mono">1:1</span>
+                  </button>
+                  <button class="aspect-btn" type="button" data-aspect="5:4">
+                    <span class="aspect-rect" style="width:20px;height:16px;"></span>
+                    <span class="mono">5:4</span>
+                  </button>
+                  <button class="aspect-btn" type="button" data-aspect="4:3">
+                    <span class="aspect-rect" style="width:20px;height:15px;"></span>
+                    <span class="mono">4:3</span>
+                  </button>
+                  <button class="aspect-btn" type="button" data-aspect="3:2">
+                    <span class="aspect-rect" style="width:21px;height:14px;"></span>
+                    <span class="mono">3:2</span>
+                  </button>
+                  <button class="aspect-btn active" type="button" data-aspect="16:9">
+                    <span class="aspect-rect" style="width:22px;height:13px;"></span>
+                    <span class="mono">16:9</span>
+                  </button>
+                  <button class="aspect-btn" type="button" data-aspect="2:1">
+                    <span class="aspect-rect" style="width:24px;height:12px;"></span>
+                    <span class="mono">2:1</span>
+                  </button>
+                </div>
+                <div class="segmented" data-segmented="sizeTier">
+                  <button class="seg-btn" type="button" data-val="small">Small</button>
+                  <button class="seg-btn active" type="button" data-val="normal">Normal</button>
+                  <button class="seg-btn" type="button" data-val="large">Large</button>
+                </div>
+                <div class="dim-sliders">
+                  <div class="slider-wrap">
+                    <div class="field-label">
+                      <span>Width</span>
+                      <span class="field-value mono" data-display="widthSlider">896</span>
+                    </div>
+                    <input type="range" class="slider" id="widthSlider" min="256" max="1536" step="64" value="896" />
+                  </div>
+                  <div class="slider-wrap">
+                    <div class="field-label">
+                      <span>Height</span>
+                      <span class="field-value mono" data-display="heightSlider">512</span>
+                    </div>
+                    <input type="range" class="slider" id="heightSlider" min="256" max="1536" step="64" value="512" />
+                  </div>
+                </div>
+
+                <div class="field-row">
+                  <div class="field">
+                    <span class="field-label">Frames</span>
+                    <div class="stepper">
+                      <button class="stepper-btn" data-step="frames" data-delta="-8">−</button>
+                      <span class="stepper-val mono" id="framesVal">97f · 4.0s</span>
+                      <button class="stepper-btn" data-step="frames" data-delta="8">+</button>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <span class="field-label">FPS</span>
+                    <div class="stepper">
+                      <button class="stepper-btn" data-step="fps" data-delta="-1">−</button>
+                      <span class="stepper-val mono" id="fpsVal">24</span>
+                      <button class="stepper-btn" data-step="fps" data-delta="1">+</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <span class="field-label">Seed</span>
+                  <div class="seed-row">
+                    <input class="input mono" id="seedInput" type="number" value="42" />
+                    <button class="icon-btn bordered" id="randomSeedBtn" title="Randomize seed">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="8.5" cy="15.5" r="1"/><circle cx="15.5" cy="15.5" r="1"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <label class="toggle-row ltx-only">
+                  <span class="toggle-label">Generate Audio (--audio)</span>
+                  <span class="switch">
+                    <input type="checkbox" id="audioToggle" />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+
+                <label class="toggle-row ltx-only">
+                  <span class="toggle-label">Enhance Prompt (Gemma)</span>
+                  <span class="switch">
+                    <input type="checkbox" id="gemmaToggle" />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <!-- SUBTAB: GUIDANCE -->
+            <div class="inspector-pane" id="pane-guidance">
+              <div class="section">
+                <div class="section-header">
+                  <span class="section-title">CFG &amp; Steps</span>
+                  <span class="section-hint mono" id="guidanceFamilyTag">LTX-2.3</span>
+                </div>
+
+                <div class="field">
+                  <span class="field-label">Inference Steps</span>
+                  <div class="stepper">
+                    <button class="stepper-btn" data-step="steps" data-delta="-1">−</button>
+                    <span class="stepper-val mono" id="stepsVal">30</span>
+                    <button class="stepper-btn" data-step="steps" data-delta="1">+</button>
+                  </div>
+                </div>
+
+                <div class="slider-wrap ltx-only">
+                  <div class="field-label">
+                    <span>Video CFG Scale</span>
+                    <span class="field-value mono" data-display="cfgScale">3.0</span>
+                  </div>
+                  <input type="range" class="slider" id="cfgScale" min="1" max="10" step="0.1" value="3.0" />
+                </div>
+
+                <div class="slider-wrap ltx-only">
+                  <div class="field-label">
+                    <span>Audio CFG Scale</span>
+                    <span class="field-value mono" data-display="audioCfg">7.0</span>
+                  </div>
+                  <input type="range" class="slider" id="audioCfg" min="1" max="12" step="0.5" value="7.0" />
+                </div>
+
+                <div class="slider-wrap ltx-only">
+                  <div class="field-label">
+                    <span>CFG Rescale</span>
+                    <span class="field-value mono" data-display="cfgRescale">0.70</span>
+                  </div>
+                  <input type="range" class="slider" id="cfgRescale" min="0" max="1" step="0.05" value="0.7" />
+                </div>
+
+                <div class="field-row wan-only" style="display:none;">
+                  <div class="field">
+                    <span class="field-label">Shift</span>
+                    <input class="input mono" id="wanShift" type="number" step="0.5" placeholder="auto" />
+                  </div>
+                  <div class="field">
+                    <span class="field-label">Guide (Low,High)</span>
+                    <input class="input mono" id="wanGuidePair" type="text" placeholder="3.0,4.0" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="section ltx-only">
+                <div class="section-header">
+                  <span class="section-title">APG Guidance</span>
+                  <span class="section-hint mono">I2V STABLE</span>
+                </div>
+                <label class="toggle-row">
+                  <span class="toggle-label">Adaptive Projected Guidance</span>
+                  <span class="switch">
+                    <input type="checkbox" id="apgToggle" />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+                <div class="slider-wrap">
+                  <div class="field-label">
+                    <span>APG Eta</span>
+                    <span class="field-value mono" data-display="apgEta">1.00</span>
+                  </div>
+                  <input type="range" class="slider" id="apgEta" min="0" max="2" step="0.05" value="1.0" />
+                </div>
+                <div class="field">
+                  <span class="field-label">Norm Threshold</span>
+                  <input class="input mono" id="apgNorm" type="number" step="0.5" value="0.0" />
+                </div>
+              </div>
+
+              <div class="section ltx-only">
+                <div class="section-header">
+                  <span class="section-title">Spatiotemporal &amp; Cross-Modal</span>
+                </div>
+                <div class="slider-wrap">
+                  <div class="field-label">
+                    <span>STG Scale</span>
+                    <span class="field-value mono" data-display="stgScale">1.0</span>
+                  </div>
+                  <input type="range" class="slider" id="stgScale" min="0" max="3" step="0.1" value="1.0" />
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <span class="field-label">STG Blocks</span>
+                    <input class="input mono" id="stgBlocks" type="text" placeholder="auto (28)" />
+                  </div>
+                  <div class="field">
+                    <span class="field-label">Modality Scale</span>
+                    <input class="input mono" id="modalityScale" type="number" step="0.5" value="3.0" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="section ltx-only">
+                <div class="section-header">
+                  <span class="section-title">Gemma Enhancer</span>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <span class="field-label">Max Tokens</span>
+                    <input class="input mono" id="gemmaTokens" type="number" value="512" />
+                  </div>
+                  <div class="field">
+                    <span class="field-label">Temperature</span>
+                    <input class="input mono" id="gemmaTemp" type="number" step="0.1" value="0.7" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="section wan-only" style="display:none;">
+                <div class="section-header">
+                  <span class="section-title">Negative Prompt Policy</span>
+                </div>
+                <label class="toggle-row">
+                  <span class="toggle-label">Disable Default Negative</span>
+                  <span class="switch">
+                    <input type="checkbox" id="noNegToggle" />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <!-- SUBTAB: LORA & VAE -->
+            <div class="inspector-pane" id="pane-lora">
+              <div class="section">
+                <div class="section-header">
+                  <span class="section-title">LoRA Adapter</span>
+                  <button class="chip" id="addWanLoraBtn" type="button" style="display:none;">+ Add</button>
+                </div>
+
+                <!-- LTX LoRA -->
+                <div class="ltx-only" style="display:flex;flex-direction:column;gap:8px;">
+                  <div class="lora-card-compact" id="ltxLoraAttachedCard" style="display:none;">
+                    <div class="lora-compact-row">
+                      <span class="lora-file-label mono" id="ltxLoraFileName"></span>
+                      <button class="mini-icon-btn" id="clearLtxLoraBtn" type="button" title="Remove LoRA">×</button>
+                    </div>
+                  </div>
+                  <div class="field" id="ltxLoraCustomWrap">
+                    <span class="field-label">Custom LoRA Path (.safetensors)</span>
+                    <input class="input mono" id="ltxLoraPath" placeholder="Attach from Models & LoRA or paste path" />
+                  </div>
+                  <div class="slider-wrap">
+                    <div class="field-label">
+                      <span>LoRA Strength (2-Stage)</span>
+                      <span class="field-value mono" data-display="ltxLoraStrength">1.00</span>
+                    </div>
+                    <input type="range" class="slider" id="ltxLoraStrength" min="0" max="2" step="0.05" value="1.0" />
+                  </div>
+                  <div class="field-row">
+                    <div class="field">
+                      <span class="field-label">HQ Stage 1</span>
+                      <input class="input mono" id="loraS1" type="number" step="0.05" value="0.25" />
+                    </div>
+                    <div class="field">
+                      <span class="field-label">HQ Stage 2</span>
+                      <input class="input mono" id="loraS2" type="number" step="0.05" value="0.50" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Wan Dual-LoRA -->
+                <div class="wan-only" id="wanLoraList" style="display:none;flex-direction:column;gap:8px;"></div>
+              </div>
+
+              <div class="section">
+                <div class="section-header">
+                  <span class="section-title">Upscaler &amp; VAE Memory</span>
+                </div>
+
+                <div class="field ltx-only">
+                  <span class="field-label">Spatial Upscaler</span>
+                  <select class="select mono" id="upscalerSelect">
+                    <option value="auto">Auto (x2 Default)</option>
+                    <option value="ltx-2.3-spatial-upscaler-x1.5-1.0.safetensors">ltx-2.3-upscaler-x1.5</option>
+                    <option value="none">None</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <span class="field-label">VAE Tiling Mode</span>
+                  <select class="select mono" id="tilingSelect">
+                    <option value="auto" selected>auto</option>
+                    <option value="none">none</option>
+                    <option value="default">default</option>
+                    <option value="conservative">conservative</option>
+                    <option value="aggressive">aggressive</option>
+                    <option value="spatial">spatial</option>
+                    <option value="temporal">temporal</option>
+                  </select>
+                </div>
+
+                <div class="field wan-only" style="display:none;">
+                  <span class="field-label">Trim First Frames (N×4f)</span>
+                  <div class="stepper">
+                    <button class="stepper-btn" data-step="trim" data-delta="-1">−</button>
+                    <span class="stepper-val mono" id="trimVal">0 (off)</span>
+                    <button class="stepper-btn" data-step="trim" data-delta="1">+</button>
+                  </div>
+                </div>
+
+                <label class="toggle-row ltx-only">
+                  <span class="toggle-label">Export Separate WAV</span>
+                  <span class="switch">
+                    <input type="checkbox" id="exportWavToggle" />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+
+                <label class="toggle-row ltx-only">
+                  <span class="toggle-label">Stream Decode (--stream)</span>
+                  <span class="switch">
+                    <input type="checkbox" id="streamToggle" />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+
+                <label class="toggle-row ltx-only">
+                  <span class="toggle-label">Save Individual Frames</span>
+                  <span class="switch">
+                    <input type="checkbox" id="saveFramesToggle" />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+
+                <label class="toggle-row wan-only" style="display:none;">
+                  <span class="toggle-label">Disable mx.compile</span>
+                  <span class="switch">
+                    <input type="checkbox" id="noCompileLocal" />
+                    <span class="switch-track"></span>
+                  </span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Center Cinema Stage -->
+        <div class="studio-stage">
+          <div class="player-zone">
+            <div class="video-frame" id="videoFrameBox">
+              <video id="studioVideo" playsinline loop style="display:none;"></video>
+              <div class="empty-stage" id="emptyStage">
+                <div class="empty-stage-title">Ready for Apple Silicon MLX Generation</div>
+                <div class="empty-stage-sub">Enter a prompt below and click <strong>Generate</strong>. Completed clips save automatically to <span class="mono" id="emptyOutDir">~/Movies/mlx-video</span>.</div>
+                <div class="sample-prompts">
+                  <button class="chip" data-sample="Two poodles wearing sunglasses on a sunny beach at golden hour, cinematic shallow depth of field">Poodles on beach</button>
+                  <button class="chip" data-sample="Slow dolly shot over misty dark volcanic shoreline at twilight, subtle ocean spray, 35mm film">Volcanic shore</button>
+                  <button class="chip" data-sample="Close-up of a cat playing a warm wooden upright piano in a cozy sunlit room">Cat at piano</button>
+                </div>
+              </div>
+
+              <div class="video-pill mono" id="videoPill">
+                <span class="status-dot"></span>
+                <span id="videoPillText">768×512 · 24fps · LTX-2.3</span>
+              </div>
+
+              <!-- Live Render Overlay -->
+              <div class="render-overlay" id="renderOverlay">
+                <div class="render-overlay-box">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <span style="font-weight:600;font-size:13px;" id="renderTitle">Generating…</span>
+                    <span class="mono" style="color:var(--amber);font-size:12px;" id="renderPct">0%</span>
+                  </div>
+                  <div class="progress-track"><div class="progress-fill" id="renderBar" style="width:4%;"></div></div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--text-secondary);">
+                    <span id="renderStage">Initializing MLX…</span>
+                    <button class="btn btn-sm btn-danger" id="cancelActiveJobBtn">Cancel</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="player-controls">
+              <div class="transport-bar">
+                <button class="icon-btn bordered" id="playBtn" title="Play / Pause">
+                  <svg id="playIcon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                </button>
+                <div class="scrubber-track" id="scrubberTrack">
+                  <div class="scrubber-fill" id="scrubberFill" style="width:0%;"></div>
+                  <div class="scrubber-thumb" id="scrubberThumb" style="left:0%;"></div>
+                </div>
+                <span class="frame-counter mono"><strong id="curFrameCounter">000</strong> / <span id="totalFramesCounter">097</span></span>
+                <button class="icon-btn" id="muteBtn" title="Mute / Unmute">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                </button>
+                <button class="btn btn-sm" id="clearStageBtn" title="Clear preview & old run logs">Clear</button>
+                <button class="btn btn-sm" id="toggleLogsBtn">Logs</button>
+                <button class="btn btn-sm" id="copyStudioCliBtn">Copy CLI</button>
+                <a class="btn btn-sm" id="exportMp4Link" style="text-decoration:none;display:none;" download>Export MP4</a>
+              </div>
+            </div>
+          </div>
+
+          <!-- Collapsible Live Log Drawer -->
+          <div class="log-drawer" id="logDrawer">
+            <div class="log-drawer-head mono">
+              <span id="logDrawerTitle">MLX Output Log</span>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button class="btn btn-sm" id="clearLogsBtn" style="height:20px;padding:0 7px;font-size:10.5px;">Clear</button>
+                <button class="icon-btn" style="width:20px;height:20px;" id="closeLogsBtn">×</button>
+              </div>
+            </div>
+            <pre class="log-drawer-body mono" id="logDrawerBody">No active job output yet.</pre>
+          </div>
+
+          <!-- Prompt Composer -->
+          <div class="prompt-card">
+            <textarea class="prompt-textarea" id="promptTextarea" placeholder="Describe the video scene, camera motion, lighting, and atmosphere…"></textarea>
+
+            <div class="neg-prompt-row" id="negPromptRow">
+              <span class="neg-prompt-label">Negative</span>
+              <input class="neg-prompt-input" id="negPromptInput" type="text" placeholder="blurry, flicker, low quality, distorted…" />
+              <button class="neg-clear-btn" id="clearNegBtn" type="button" title="Clear negative prompt">×</button>
+            </div>
+
+            <div class="prompt-footer">
+              <div class="prompt-meta-left">
+                <button class="chip" id="gemmaChip" type="button">✦ Gemma</button>
+                <button class="chip" id="negToggleChip" type="button">+ Negative</button>
+                <div class="prompt-templates-wrap">
+                  <button class="chip" id="templatesBtn" type="button">Templates</button>
+                  <div class="templates-popover" id="templatesPopover">
+                    <div class="templates-head">
+                      <span>Saved Prompt Templates</span>
+                      <button class="btn btn-sm" id="saveTemplateBtn" type="button" style="height:22px;padding:0 8px;font-size:11px;">+ Save Current</button>
+                    </div>
+                    <div class="templates-list" id="templatesList"></div>
+                  </div>
+                </div>
+                <button class="chip" id="clearPromptBtn" type="button" title="Clear prompt text">Clear</button>
+                <span class="mono" style="font-size:11px;color:var(--text-muted);" id="charCount">0 chars</span>
+              </div>
+              <button class="btn btn-primary" id="generateBtn">Generate</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Filmstrip Rail -->
+        <aside class="studio-rail">
+          <div class="rail-header">
+            <span class="section-title">Recent Takes</span>
+            <span class="section-hint mono" id="takesCount">0</span>
+          </div>
+          <div class="rail-list" id="recentTakesList"></div>
+        </aside>
+      </section>
+
+      <!-- ==================== VIEW 2: MODELS & LORA ==================== -->
+      <section class="view" id="view-models">
+        <div class="split-main">
+          <div class="pane-toolbar">
+            <input class="input mono" id="hfRepoInput" style="flex:1;" value="prince-canuma/LTX-2.3-distilled" placeholder="Hugging Face repo ID (owner/repo)" />
+            <button class="btn" id="pullModelBtn">Pull Model</button>
+            <button class="btn" id="openConvertBtn">+ Convert &amp; Quantize</button>
+          </div>
+
+          <div class="filter-tabs-bar">
+            <div class="underline-tabs" id="modelFilterTabs">
+              <button class="underline-tab active" data-filter="all">All</button>
+              <button class="underline-tab" data-filter="ltx">LTX-2 / 2.3</button>
+              <button class="underline-tab" data-filter="wan">Wan 2.1 / 2.2</button>
+              <button class="underline-tab" data-filter="installed">Installed</button>
+            </div>
+            <button class="btn btn-sm" id="refreshModelsBtn">Refresh</button>
+          </div>
+
+          <div class="scroll-list" id="modelsList"></div>
+        </div>
+
+        <aside class="right-panel">
+          <div class="pane-toolbar">
+            <input class="input mono" id="civitaiInput" style="flex:1;min-width:0;" placeholder="Civitai URL / ID (.com, .red)" />
+            <button class="btn btn-sm" id="pullCivitaiBtn" type="button" style="height:34px;">Pull LoRA</button>
+          </div>
+          <div class="rail-header">
+            <span class="section-title">LoRA Adapters</span>
+            <span class="section-hint mono" id="loraCount">0</span>
+          </div>
+          <div class="right-panel-body">
+            <div class="section" id="loraSidebarList"></div>
+
+            <div class="section">
+              <div class="section-header">
+                <span class="section-title">Spatial Upscalers</span>
+              </div>
+              <div id="upscalersList" style="display:flex;flex-direction:column;gap:8px;"></div>
+            </div>
+
+            <input type="file" id="loraUploadInput" class="hidden-file-input" accept=".safetensors" />
+            <div class="dropzone-lg" id="loraDropzone">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Add local <span class="mono">.safetensors</span> LoRA</span>
+              <span style="font-size:11px;color:var(--text-muted);">Saves to ~/.cache/mlx-video/loras</span>
+            </div>
+          </div>
+        </aside>
+      </section>
+
+      <!-- ==================== VIEW 3: GALLERY & QUEUE ==================== -->
+      <section class="view" id="view-gallery">
+        <div class="gallery-wrap">
+          <div class="queue-strip" id="queueStrip" style="display:none;">
+            <span class="section-title" style="padding-right:6px;">Active Queue</span>
+            <div id="queueCardsContainer" style="display:contents;"></div>
+          </div>
+
+          <div class="gallery-body">
+            <div class="split-main">
+              <div class="pane-toolbar">
+                <input class="input" id="gallerySearch" style="max-width:320px;" placeholder="Filter by prompt, model, or seed…" />
+                <select class="select" id="galleryModelFilter" style="width:160px;">
+                  <option value="all">All Families</option>
+                  <option value="ltx">LTX-2 / 2.3</option>
+                  <option value="wan">Wan 2.1 / 2.2</option>
+                </select>
+                <div style="flex:1;"></div>
+                <button class="btn btn-sm" id="refreshGalleryBtn">Refresh</button>
+              </div>
+              <div class="gallery-grid" id="galleryGrid"></div>
+            </div>
+
+            <aside class="right-panel">
+              <div class="rail-header-aligned">
+                <span class="section-title">Clip Inspector</span>
+                <span class="section-hint mono" id="inspectorSeedTag">—</span>
+              </div>
+              <div class="right-panel-body" id="clipInspectorBody">
+                <div class="empty-stage" style="padding:20px 8px;">
+                  <div class="empty-stage-sub">Select a clip to inspect parameters, replay, or copy its exact CLI command.</div>
+                </div>
+              </div>
+              <div class="inspector-actions" id="clipInspectorActions" style="display:none;">
+                <button class="btn btn-primary" id="reuseInStudioBtn" style="width:100%;">Reuse in Studio</button>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                  <button class="btn" id="galleryCopyCliBtn">Copy CLI</button>
+                  <button class="btn" id="revealFinderBtn">Reveal in Finder</button>
+                </div>
+                <button class="btn btn-danger" id="deleteClipBtn" style="width:100%;">Delete Video</button>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Status Bar -->
+    <footer class="statusbar mono">
+      <div class="statusbar-group">
+        <span>mlx-video Studio · <span class="brand-credit">UI by BRN.SLP</span> · Apple Silicon</span>
+        <span id="statusRuntime">Checking MLX…</span>
+      </div>
+      <div class="statusbar-group">
+        <button class="statusbar-btn" id="openSettingsBtn" title="Settings">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span>Settings</span>
+        </button>
+        <span id="statusRight">Ready</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ==================== MODAL: CONVERT & QUANTIZE ==================== -->
+  <div class="modal-backdrop" id="convertModal">
+    <div class="modal modal-convert" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <span class="modal-title">Convert &amp; Quantize Model</span>
+        <button class="icon-btn" data-close-modal="convertModal">×</button>
+      </div>
+      <div class="filter-tabs-bar" style="padding:0 22px;">
+        <div class="underline-tabs" id="convertFamilyTabs">
+          <button class="underline-tab" data-cfamily="ltx">LTX-2 / 2.3</button>
+          <button class="underline-tab active" data-cfamily="wan">Wan 2.1 / 2.2</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="section">
+          <div class="section-header"><span class="section-title">Paths</span></div>
+          <div class="field">
+            <span class="field-label" id="convertSourceLabel">Source Checkpoint Directory</span>
+            <input class="input mono" id="convertSource" placeholder="/path/to/checkpoint or Lightricks/LTX-2.3" />
+          </div>
+          <div class="field">
+            <span class="field-label">Output MLX Directory</span>
+            <input class="input mono" id="convertOutput" placeholder="~/.cache/mlx-video/models/wan22-4bit" />
+          </div>
+        </div>
+
+        <div class="section" id="convertLtxSection" style="display:none;">
+          <div class="section-header"><span class="section-title">LTX Variant</span></div>
+          <div class="segmented" data-segmented="ltxVariant">
+            <button class="seg-btn active" data-val="distilled">distilled</button>
+            <button class="seg-btn" data-val="dev">dev</button>
+          </div>
+        </div>
+
+        <div class="section" id="convertWanSection">
+          <div class="section-header"><span class="section-title">Conversion &amp; Quantization</span></div>
+          <div class="field-row">
+            <div class="field">
+              <span class="field-label">Model Version</span>
+              <select class="select mono" id="convertWanVer">
+                <option value="auto" selected>auto</option>
+                <option value="2.2">2.2</option>
+                <option value="2.1">2.1</option>
+              </select>
+            </div>
+            <div class="field">
+              <span class="field-label">Target Dtype</span>
+              <select class="select mono" id="convertDtype">
+                <option value="bfloat16" selected>bfloat16</option>
+                <option value="float16">float16</option>
+                <option value="float32">float32</option>
+              </select>
+            </div>
+          </div>
+          <label class="toggle-row">
+            <span class="toggle-label">Enable Quantization (--quantize)</span>
+            <span class="switch"><input type="checkbox" id="quantizeToggle" checked /><span class="switch-track"></span></span>
+          </label>
+          <label class="toggle-row">
+            <span class="toggle-label">Quantize Only (skip PyTorch conversion)</span>
+            <span class="switch"><input type="checkbox" id="quantizeOnlyToggle" /><span class="switch-track"></span></span>
+          </label>
+          <div class="field-row">
+            <div class="field">
+              <span class="field-label">Bits</span>
+              <div class="segmented" data-segmented="qBits">
+                <button class="seg-btn active" data-val="4">4-bit</button>
+                <button class="seg-btn" data-val="8">8-bit</button>
+              </div>
+            </div>
+            <div class="field">
+              <span class="field-label">Group Size</span>
+              <div class="segmented" data-segmented="qGroup">
+                <button class="seg-btn" data-val="32">32</button>
+                <button class="seg-btn active" data-val="64">64</button>
+                <button class="seg-btn" data-val="128">128</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="code-preview mono" id="convertCliPreview"></div>
+      </div>
+      <div class="modal-footer">
+        <span class="mono" style="font-size:11px;color:var(--text-muted);" id="convertNote">Runs inside local MLX queue</span>
+        <div style="display:flex;gap:8px;">
+          <button class="btn" data-close-modal="convertModal">Cancel</button>
+          <button class="btn btn-primary" id="startConvertBtn">Start Conversion</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: SETTINGS ==================== -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal modal-settings" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <span class="modal-title">Settings</span>
+        <button class="icon-btn" data-close-modal="settingsModal">×</button>
+      </div>
+      <div class="settings-split">
+        <nav class="settings-nav" id="settingsNav">
+          <button class="settings-nav-btn active" data-spane="paths">Paths &amp; Storage</button>
+          <button class="settings-nav-btn" data-spane="runtime">Runtime &amp; MLX</button>
+          <button class="settings-nav-btn" data-spane="encoders">Text Encoders</button>
+          <button class="settings-nav-btn" data-spane="diagnostics">Diagnostics</button>
+        </nav>
+
+        <div class="settings-content">
+          <div class="inspector-pane active" id="spane-paths">
+            <div class="section">
+              <div class="section-header">
+                <span class="section-title">Python Environment</span>
+                <span class="mono" style="font-size:11px;color:var(--green);" id="settingsMlxBadge">● MLX</span>
+              </div>
+              <div class="field">
+                <span class="field-label">Python Executable</span>
+                <input class="input mono" id="setPythonPath" />
+              </div>
+            </div>
+            <div class="section">
+              <div class="section-header"><span class="section-title">Directories</span></div>
+              <div class="field">
+                <span class="field-label">Hugging Face Cache</span>
+                <input class="input mono" id="setHfCache" />
+              </div>
+              <div class="field">
+                <span class="field-label">Default Output Folder</span>
+                <input class="input mono" id="setOutputDir" />
+              </div>
+              <div class="field">
+                <span class="field-label">Local LoRA Folder</span>
+                <input class="input mono" id="setLoraDir" />
+              </div>
+            </div>
+            <div class="section">
+              <div class="section-header"><span class="section-title">API Keys</span></div>
+              <div class="field">
+                <span class="field-label">Civitai API Key (for civitai.com / civitai.red)</span>
+                <input class="input mono" id="setCivitaiKey" type="password" placeholder="Optional — required for gated/NSFW LoRAs" />
+              </div>
+            </div>
+          </div>
+
+          <div class="inspector-pane" id="spane-runtime">
+            <div class="section">
+              <div class="section-header"><span class="section-title">Apple Silicon Runtime</span></div>
+              <div class="kv-table mono" id="runtimeInfoTable"></div>
+            </div>
+            <div class="section">
+              <div class="section-header"><span class="section-title">Memory Limit</span></div>
+              <div class="slider-wrap">
+                <div class="field-label">
+                  <span>Unified Memory Warning Limit</span>
+                  <span class="field-value mono" data-display="setMemLimit">52 GB</span>
+                </div>
+                <input type="range" class="slider" id="setMemLimit" min="16" max="128" step="2" value="52" />
+              </div>
+            </div>
+          </div>
+
+          <div class="inspector-pane" id="spane-encoders">
+            <div class="section">
+              <div class="section-header"><span class="section-title">Default Text Encoders</span></div>
+              <div class="field">
+                <span class="field-label">Custom Text Encoder Repo (--text-encoder-repo)</span>
+                <input class="input mono" id="setTextEncoder" placeholder="Leave blank for model default" />
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <span class="field-label">Default Max Tokens</span>
+                  <input class="input mono" id="setMaxTokens" type="number" value="512" />
+                </div>
+                <div class="field">
+                  <span class="field-label">Default Temperature</span>
+                  <input class="input mono" id="setTemp" type="number" step="0.1" value="0.7" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="inspector-pane" id="spane-diagnostics">
+            <div class="section">
+              <div class="section-header"><span class="section-title">CLI Diagnostics &amp; Server</span></div>
+              <label class="toggle-row">
+                <span class="toggle-label">Verbose logging (--verbose)</span>
+                <span class="switch"><input type="checkbox" id="setVerbose" /><span class="switch-track"></span></span>
+              </label>
+              <label class="toggle-row">
+                <span class="toggle-label">Print Wan latent stats (--debug-latents)</span>
+                <span class="switch"><input type="checkbox" id="setDebugLatents" /><span class="switch-track"></span></span>
+              </label>
+              <label class="toggle-row">
+                <span class="toggle-label">Disable mx.compile (--no-compile)</span>
+                <span class="switch"><input type="checkbox" id="setNoCompile" /><span class="switch-track"></span></span>
+              </label>
+              <div style="margin-top:8px;">
+                <button class="btn btn-danger" id="shutdownServerBtn" type="button">Stop Background Server</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" id="revealOutputsBtn" type="button">Open Output Folder</button>
+        <div style="display:flex;gap:8px;">
+          <button class="btn" data-close-modal="settingsModal">Cancel</button>
+          <button class="btn btn-primary" id="saveSettingsBtn">Save Settings</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
