@@ -10,6 +10,45 @@ A fast, flat, dark-mode local Web UI and native macOS `.app` launcher for [**Bla
 
 ---
 
+## Screenshots
+
+| Studio Workspace (`LTX-2.3` / `Wan 2.2`) | Models & LoRA Manager (HF + Civitai) |
+|---|---|
+| ![Studio Workspace](./docs/screenshots/01-studio.png) | ![Models & LoRA](./docs/screenshots/04-models.png) |
+
+| Wan 2.2 Dual-LoRA Stack & VAE Controls | Gallery & Clip Inspector |
+|---|---|
+| ![Wan LoRA & VAE](./docs/screenshots/03-wan-lora.png) | ![Gallery & Inspector](./docs/screenshots/05-gallery.png) |
+
+---
+
+## Quick Install (macOS App — One Command)
+
+On any Apple Silicon Mac, install `mlx-video`, Studio dependencies, and the stylized **`mlx-video Studio.app`** into `/Applications` in a single command:
+
+```bash
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/BRN-SLP/mlx-video-studio/main/install.sh)"
+```
+
+What the installer does:
+1. Checks macOS + Apple Silicon (`arm64`), and installs `uv` and `ffmpeg` via Homebrew if missing.
+2. Clones this repository into `~/.mlx-video-studio/app` and creates an isolated Python 3.12 virtual environment with `Blaizzy/mlx-video` + UI dependencies.
+3. Builds **`/Applications/mlx-video Studio.app`** (with Retina `.icns` icon) and launches it.
+
+Useful installer flags:
+```bash
+# Reuse an existing Python venv that already has mlx-video
+bash install.sh --python /path/to/.venv/bin/python
+
+# Install without auto-launching
+bash install.sh --no-launch
+
+# Uninstall app, venv, and cloned sources (keeps ~/Movies/mlx-video, ~/.cache/mlx-video, ~/.config/mlx-video-studio)
+bash ~/.mlx-video-studio/app/install.sh --uninstall
+```
+
+---
+
 ## Tested Environment & Requirements
 
 Verified on **Apple Silicon (MacBook Pro 16", 64 GB Unified Memory, macOS)**:
