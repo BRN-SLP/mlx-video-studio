@@ -153,6 +153,9 @@ function applyModelFamily() {
   const opt = sel.options[sel.selectedIndex];
   const fam = opt.dataset.family || "ltx";
   state.family = fam;
+  if (fam === "wan" && opt.dataset.localPath) {
+    $("wanModelDir").value = opt.dataset.localPath;
+  }
 
   if (opt.dataset.pipeline) {
     state.pipeline = opt.dataset.pipeline;
@@ -451,6 +454,17 @@ async function loadSettings() {
 async function loadModels() {
   try {
     state.modelsData = await api("/api/models");
+    const sel = $("modelSelect");
+    (state.modelsData.models || []).forEach(m => {
+      if (m.status === "installed" && ![...sel.options].some(o => o.value === m.repo)) {
+        const opt = document.createElement("option");
+        opt.value = m.repo;
+        opt.dataset.family = m.family;
+        if (m.local_path) opt.dataset.localPath = m.local_path;
+        opt.textContent = m.name;
+        sel.appendChild(opt);
+      }
+    });
     renderModels();
     renderLorasAndUpscalers();
   } catch (err) {
@@ -488,7 +502,10 @@ function renderModels() {
     const nameEl = document.createElement("span");
     nameEl.className = "model-name";
     nameEl.textContent = m.name;
-    const isActiveModel = $("modelSelect").value === m.repo || (m.local_path && $("wanModelDir").value.trim() === m.local_path);
+    const isActiveModel = state.family === m.family && (
+      $("modelSelect").value === m.repo ||
+      (m.family === "wan" && m.local_path && $("wanModelDir").value.trim() === m.local_path)
+    );
     const statusBadge = document.createElement("span");
     statusBadge.className = `badge ${m.status === "installed" ? "green" : ""}`;
     statusBadge.textContent = m.status === "installed" ? "INSTALLED" : "AVAILABLE";
@@ -1413,6 +1430,8 @@ function collectUiState() {
     mode: state.mode,
     subtab: state.subtab,
     model: $("modelSelect").value,
+    modelFamily: state.family,
+    modelLabel: $("modelSelect").selectedOptions[0]?.textContent || "",
     wanModelDir: $("wanModelDir").value,
     pipeline: state.pipeline,
     scheduler: state.scheduler,
@@ -1512,9 +1531,14 @@ async function restoreUiState() {
   try {
     if (saved.model) {
       const sel = $("modelSelect");
-      if ([...sel.options].some(o => o.value === saved.model)) {
-        sel.value = saved.model;
+      if (![...sel.options].some(o => o.value === saved.model)) {
+        const opt = document.createElement("option");
+        opt.value = saved.model;
+        opt.dataset.family = saved.modelFamily || (saved.model.toLowerCase().includes("wan") ? "wan" : "ltx");
+        opt.textContent = saved.modelLabel || fileBasename(saved.model);
+        sel.appendChild(opt);
       }
+      sel.value = saved.model;
       applyModelFamily();
     }
     if (saved.mode) switchMode(saved.mode);
