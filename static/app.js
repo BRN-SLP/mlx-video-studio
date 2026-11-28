@@ -488,10 +488,17 @@ function renderModels() {
     const nameEl = document.createElement("span");
     nameEl.className = "model-name";
     nameEl.textContent = m.name;
+    const isActiveModel = $("modelSelect").value === m.repo || (m.local_path && $("wanModelDir").value.trim() === m.local_path);
     const statusBadge = document.createElement("span");
     statusBadge.className = `badge ${m.status === "installed" ? "green" : ""}`;
     statusBadge.textContent = m.status === "installed" ? "INSTALLED" : "AVAILABLE";
     titleRow.append(nameEl, statusBadge);
+    if (m.status === "installed" && isActiveModel) {
+      const loadedBadge = document.createElement("span");
+      loadedBadge.className = "badge amber";
+      loadedBadge.textContent = "LOADED";
+      titleRow.appendChild(loadedBadge);
+    }
 
     const repoEl = document.createElement("div");
     repoEl.className = "model-repo mono";
@@ -510,13 +517,12 @@ function renderModels() {
 
     const actWrap = document.createElement("div");
     actWrap.style.cssText = "display:flex;align-items:center;gap:6px;flex-shrink:0;";
-    const isActiveModel = $("modelSelect").value === m.repo || (m.local_path && $("wanModelDir").value.trim() === m.local_path);
     const btn = document.createElement("button");
     if (m.status === "installed") {
       if (isActiveModel) {
         btn.className = "btn btn-sm";
         btn.textContent = "Unload";
-        btn.title = "Unload / detach model from Studio";
+        btn.title = "Unload model from Studio";
         btn.onclick = () => {
           if (m.family === "wan") $("wanModelDir").value = "";
           $("modelSelect").selectedIndex = 0;
@@ -527,7 +533,8 @@ function renderModels() {
         };
       } else {
         btn.className = "btn btn-sm btn-primary";
-        btn.textContent = "Use in Studio";
+        btn.textContent = "Load";
+        btn.title = "Load model in Studio";
         btn.onclick = () => {
           const sel = $("modelSelect");
           let found = false;
@@ -659,8 +666,8 @@ function renderLorasAndUpscalers() {
       const useBtn = document.createElement("button");
       useBtn.className = `btn btn-sm ${attached ? "btn-primary" : ""}`;
       useBtn.style.cssText = "flex:1;height:26px;font-size:11.5px;";
-      useBtn.textContent = attached ? "Unload (Attached ✓)" : "Attach in Studio";
-      useBtn.title = attached ? "Click to unload LoRA from Studio" : "Attach LoRA in Studio";
+      useBtn.textContent = attached ? "Unload ✓" : "Load";
+      useBtn.title = attached ? "Unload LoRA from Studio" : "Load LoRA in Studio";
       useBtn.onclick = () => {
         if (attached) {
           if (state.family === "ltx") {
