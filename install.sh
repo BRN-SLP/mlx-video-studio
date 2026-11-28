@@ -18,6 +18,8 @@
 #          MLX_VIDEO_PYTHON_VERSION  venv Python version   (default: 3.12)
 set -euo pipefail
 
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+
 REPO_URL="${MLX_VIDEO_STUDIO_REPO:-https://github.com/BRN-SLP/mlx-video-studio.git}"
 MLX_VIDEO_GIT="git+https://github.com/Blaizzy/mlx-video.git"
 ROOT="${MLX_VIDEO_STUDIO_HOME:-$HOME/.mlx-video-studio}"
@@ -68,8 +70,10 @@ fi
 
 # ------------------------------------------------------------------ preflight
 [ "$(uname -s)" = "Darwin" ] || die "mlx-video Studio requires macOS."
-[ "$(uname -m)" = "arm64" ]  || die "mlx-video needs an Apple Silicon Mac (arm64); this is $(uname -m)."
-command -v git >/dev/null    || die "git is missing — run: xcode-select --install"
+[ "$(uname -m)" = "arm64" ]  || die "mlx-video needs an Apple Silicon Mac (M1/M2/M3/M4); this Mac is $(uname -m)."
+if ! command -v git >/dev/null || { [ "$(command -v git)" = "/usr/bin/git" ] && ! xcode-select -p >/dev/null 2>&1; }; then
+  die "git (Xcode Command Line Tools) is not installed yet — run: xcode-select --install, wait for it to finish, then re-run this installer."
+fi
 
 say "Checking tools"
 if ! command -v uv >/dev/null; then
