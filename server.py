@@ -1014,14 +1014,14 @@ def _parse_civitai_source(raw: str) -> tuple[str, str, str]:
 
     s = raw.strip()
     if s.isdigit():
-        return ("civitai.com", "version", s)
+        return ("civitai.com", "auto", s)
 
     parsed = urlparse(s)
     host = (parsed.hostname or "").lower()
     if host.startswith("www."):
         host = host[4:]
     if host not in ("civitai.com", "civitai.red"):
-        raise ValueError("Only civitai.com and civitai.red URLs (or numeric version IDs) are supported.")
+        raise ValueError("Only civitai.com and civitai.red URLs (or numeric model/version IDs) are supported.")
 
     qs = parse_qs(parsed.query)
     if "modelVersionId" in qs and qs["modelVersionId"][0].isdigit():
@@ -1049,9 +1049,11 @@ async def api_pull_civitai_lora(req: CivitaiPullRequest) -> dict[str, Any]:
     ensure_directories(settings)
     lora_dir = str(_expand(settings.lora_dir))
 
-    # Inline Python downloader executed with explicit argv (never shell=True)
+    # Inline Python downloader executed with explicit argv (never shell=True).
+    # Supports both model IDs and version IDs, civitai.com / civitai.red fallback,
+    # direct .safetensors files, and .zip packs (extracting .safetensors safely).
     downloader = r"""
-import json, os, re, sys, urllib.request
+import json, os, re, sys, urllib.error, urllib.request, zipfile
 from pathlib import Path
 
 host, kind, cid, out_dir = sys.argv[1:5]
@@ -1065,49 +1067,103 @@ def fetch_json(url):
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.loads(r.read().decode("utf-8"))
 
-if kind == "model":
-    data = fetch_json(f"https://{host}/api/v1/models/{cid}")
-    versions = data.get("modelVersions") or []
-    if not versions:
-        raise SystemExit("No model versions found on Civitai.")
-    ver = versions[0]
-else:
-    ver = fetch_json(f"https://{host}/api/v1/model-versions/{cid}")
+def resolve_version(start_host, start_kind, target_id):
+    hosts = [start_host, "civitai.red" if start_host == "civitai.com" else "civitai.com"]
+    kinds = ["version", "model"] if start_kind == "auto" else [start_kind]
+    last_err = None
+    for h in hosts:
+        for k in kinds:
+            url = f"https://{h}/api/v1/model-versions/{target_id}" if k == "version" else f"https://{h}/api/v1/models/{target_id}"
+            try:
+                data = fetch_json(url)
+                if k == "model":
+                    versions = data.get("modelVersions") or []
+                    if not versions:
+                        raise SystemExit("No model versions found on Civitai.")
+                    return h, versions[0]
+                return h, data
+            except urllib.error.HTTPError as e:
+                last_err = f"HTTP {e.code} from {h}"
+                if e.code in (401, 403):
+                    raise SystemExit(f"HTTP {e.code} ({h}): this model requires a Civitai API Key — add it in Settings -> Paths & Storage -> API Keys.")
+                if e.code == 404:
+                    continue
+                raise
+    raise SystemExit(f"Could not find Civitai ID {target_id} ({last_err or '404 Not Found'}).")
 
+resolved_host, ver = resolve_version(host, kind, cid)
 files = ver.get("files") or []
-chosen = next((f for f in files if str(f.get("name", "")).lower().endswith(".safetensors")), None)
+chosen = (
+    next((f for f in files if str(f.get("name", "")).lower().endswith(".safetensors")), None)
+    or next((f for f in files if str(f.get("name", "")).lower().endswith(".zip")), None)
+    or (files[0] if files else None)
+)
 if not chosen:
-    raise SystemExit("No .safetensors file found in this Civitai model version.")
+    raise SystemExit("No downloadable files found in this Civitai model version.")
 
-dl_url = chosen.get("downloadUrl") or f"https://{host}/api/download/models/{ver['id']}"
+dl_url = chosen.get("downloadUrl") or f"https://{resolved_host}/api/download/models/{ver['id']}"
 raw_name = Path(chosen.get("name") or f"civitai_{ver['id']}.safetensors").name
 safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_name)
-if not safe_name.lower().endswith(".safetensors"):
-    safe_name += ".safetensors"
+is_zip = safe_name.lower().endswith(".zip")
+if not is_zip and not safe_name.lower().endswith(".safetensors"):
+    raise SystemExit(f"Unsupported file format in Civitai version: {raw_name}")
 
-dest = Path(out_dir) / safe_name
-tmp = dest.with_suffix(".safetensors.part")
-print(f"Downloading {safe_name} from {host}...", flush=True)
+dest_dir = Path(out_dir)
+tmp = dest_dir / f".{safe_name}.part"
+print(f"Downloading {safe_name} from {resolved_host}...", flush=True)
 
 dl_req = urllib.request.Request(dl_url, headers=headers)
-with urllib.request.urlopen(dl_req, timeout=120) as resp:
-    total = int(resp.headers.get("Content-Length") or 0)
-    done = 0
-    last_pct = -1
-    with tmp.open("wb") as out:
-        while True:
-            chunk = resp.read(1024 * 512)
-            if not chunk:
-                break
-            out.write(chunk)
-            done += len(chunk)
-            if total > 0:
-                pct = int(done * 100 / total)
-                if pct != last_pct and (pct % 2 == 0 or pct == 100):
-                    last_pct = pct
-                    print(f"{pct}%| {done / (1024**2):.1f}/{total / (1024**2):.1f} MB", flush=True)
-tmp.replace(dest)
-print(f"Saved LoRA to {dest}", flush=True)
+try:
+    with urllib.request.urlopen(dl_req, timeout=180) as resp:
+        total = int(resp.headers.get("Content-Length") or 0)
+        done = 0
+        last_pct = -1
+        with tmp.open("wb") as out:
+            while True:
+                chunk = resp.read(1024 * 512)
+                if not chunk:
+                    break
+                out.write(chunk)
+                done += len(chunk)
+                if total > 0:
+                    pct = int(done * 100 / total)
+                    if pct != last_pct and (pct % 2 == 0 or pct == 100):
+                        last_pct = pct
+                        print(f"{pct}%| {done / (1024**2):.1f}/{total / (1024**2):.1f} MB", flush=True)
+except urllib.error.HTTPError as e:
+    tmp.unlink(missing_ok=True)
+    if e.code in (401, 403):
+        raise SystemExit(f"HTTP {e.code}: download requires a Civitai API Key (set it in Settings -> API Keys).")
+    raise
+
+if is_zip:
+    extracted = []
+    with zipfile.ZipFile(tmp, "r") as zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            member_name = Path(info.filename).name
+            if not member_name.lower().endswith(".safetensors"):
+                continue
+            clean_member = re.sub(r"[^A-Za-z0-9._-]+", "_", member_name)
+            target = (dest_dir / clean_member).resolve()
+            if not target.is_relative_to(dest_dir.resolve()):
+                continue
+            with zf.open(info, "r") as src_f, target.open("wb") as dst_f:
+                while True:
+                    buf = src_f.read(1024 * 512)
+                    if not buf:
+                        break
+                    dst_f.write(buf)
+            extracted.append(clean_member)
+    tmp.unlink(missing_ok=True)
+    if not extracted:
+        raise SystemExit("ZIP archive did not contain any .safetensors files.")
+    print(f"Extracted {len(extracted)} LoRA(s): {', '.join(extracted)}", flush=True)
+else:
+    dest = dest_dir / safe_name
+    tmp.replace(dest)
+    print(f"Saved LoRA to {dest}", flush=True)
 """
     cmd = [settings.python_path, "-c", downloader, host, kind, cid, lora_dir]
     job = JobRecord(

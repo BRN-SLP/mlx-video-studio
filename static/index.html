@@ -697,6 +697,17 @@
             <span class="section-hint mono" id="loraCount">0</span>
           </div>
           <div class="right-panel-body">
+            <div class="lora-card-compact" id="loraPullStatus" style="display:none;border-color:var(--border-strong);">
+              <div class="lora-compact-row" style="justify-content:space-between;">
+                <span class="lora-file-label mono" id="loraPullTitle">Downloading…</span>
+                <span class="mono" id="loraPullPct" style="font-size:11px;color:var(--amber);">0%</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" id="loraPullBar" style="width:4%;"></div></div>
+              <div class="lora-compact-row" style="justify-content:space-between;font-size:11px;color:var(--text-secondary);">
+                <span id="loraPullDetail" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Connecting…</span>
+                <button class="mini-icon-btn" id="loraPullActionBtn" type="button" title="Cancel / Dismiss">×</button>
+              </div>
+            </div>
             <div class="section" id="loraSidebarList"></div>
 
             <div class="section">

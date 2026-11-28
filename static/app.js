@@ -940,6 +940,29 @@ function updateJobsUI() {
     }
   }
 
+  // Update inline Pull LoRA status card inside Models & LoRA
+  const pullCard = $("loraPullStatus");
+  if (pullCard) {
+    const pullJob = state.jobs.find(j => j.kind === "pull" && j.meta?.host);
+    if (pullJob && (pullJob.status === "running" || pullJob.status === "queued" || pullJob.status === "failed")) {
+      pullCard.style.display = "flex";
+      $("loraPullTitle").textContent = pullJob.title;
+      $("loraPullPct").textContent = pullJob.status === "failed" ? "ERR" : `${pullJob.progress}%`;
+      $("loraPullPct").style.color = pullJob.status === "failed" ? "var(--red)" : "var(--amber)";
+      $("loraPullBar").style.width = pullJob.status === "failed" ? "100%" : `${Math.max(4, pullJob.progress)}%`;
+      $("loraPullBar").style.background = pullJob.status === "failed" ? "var(--red)" : "var(--amber)";
+      $("loraPullDetail").textContent = pullJob.status === "failed"
+        ? (pullJob.error || pullJob.stage)
+        : (pullJob.logs?.[pullJob.logs.length - 1] || pullJob.stage);
+      $("loraPullActionBtn").onclick = () => {
+        if (pullJob.status === "running" || pullJob.status === "queued") cancelJob(pullJob.id);
+        else clearOldRuns(false);
+      };
+    } else {
+      pullCard.style.display = "none";
+    }
+  }
+
   // Update Gallery Active Queue strip
   const strip = $("queueStrip");
   const cont = $("queueCardsContainer");

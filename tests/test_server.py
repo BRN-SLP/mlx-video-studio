@@ -207,7 +207,7 @@ def test_civitai_parser_and_prompt_templates():
     assert server._parse_civitai_source("https://civitai.com/models/12345?modelVersionId=98765") == ("civitai.com", "version", "98765")
     assert server._parse_civitai_source("https://civitai.red/models/55555") == ("civitai.red", "model", "55555")
     assert server._parse_civitai_source("https://civitai.red/api/download/models/77777") == ("civitai.red", "version", "77777")
-    assert server._parse_civitai_source("44444") == ("civitai.com", "version", "44444")
+    assert server._parse_civitai_source("44444") == ("civitai.com", "auto", "44444")
     assert client.post("/api/loras/pull-civitai", json={"source": "https://evil.example/models/1"}).status_code == 400
 
     # Prompt templates CRUD roundtrip (preserving any existing user file)
