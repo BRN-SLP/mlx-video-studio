@@ -1055,6 +1055,7 @@ async def api_pull_civitai_lora(req: CivitaiPullRequest) -> dict[str, Any]:
     downloader = r"""
 import json, os, re, sys, urllib.error, urllib.request, zipfile
 from pathlib import Path
+from urllib.parse import urlparse
 
 host, kind, cid, out_dir = sys.argv[1:5]
 token = os.environ.get("CIVITAI_API_KEY", "").strip()
@@ -1062,9 +1063,19 @@ headers = {"User-Agent": "mlx-video-studio/0.1"}
 if token:
     headers["Authorization"] = f"Bearer {token}"
 
+class SafeAuthRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, hdrs, newurl):
+        new_req = super().redirect_request(req, fp, code, msg, hdrs, newurl)
+        if new_req is not None and urlparse(req.full_url).hostname != urlparse(newurl).hostname:
+            new_req.headers.pop("Authorization", None)
+            new_req.unredirected_hdrs.pop("Authorization", None)
+        return new_req
+
+opener = urllib.request.build_opener(SafeAuthRedirect())
+
 def fetch_json(url):
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=30) as r:
+    with opener.open(req, timeout=30) as r:
         return json.loads(r.read().decode("utf-8"))
 
 def resolve_version(start_host, start_kind, target_id):
@@ -1114,7 +1125,7 @@ print(f"Downloading {safe_name} from {resolved_host}...", flush=True)
 
 dl_req = urllib.request.Request(dl_url, headers=headers)
 try:
-    with urllib.request.urlopen(dl_req, timeout=180) as resp:
+    with opener.open(dl_req, timeout=180) as resp:
         total = int(resp.headers.get("Content-Length") or 0)
         done = 0
         last_pct = -1
