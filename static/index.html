@@ -657,6 +657,13 @@
 
         <!-- Right Filmstrip Rail -->
         <aside class="studio-rail">
+          <div class="rail-queue-wrap" id="studioQueueWrap">
+            <div class="rail-header">
+              <span class="section-title">Queue</span>
+              <span class="section-hint mono" id="studioQueueCount">0</span>
+            </div>
+            <div class="rail-queue-list" id="studioQueueList"></div>
+          </div>
           <div class="rail-header">
             <span class="section-title">Recent Takes</span>
             <span class="section-hint mono" id="takesCount">0</span>
@@ -943,13 +950,17 @@
               <div class="kv-table mono" id="runtimeInfoTable"></div>
             </div>
             <div class="section">
-              <div class="section-header"><span class="section-title">Memory Limit</span></div>
+              <div class="section-header"><span class="section-title">Memory &amp; Queue</span></div>
               <div class="slider-wrap">
                 <div class="field-label">
                   <span>Unified Memory Warning Limit</span>
                   <span class="field-value mono" data-display="setMemLimit">52 GB</span>
                 </div>
                 <input type="range" class="slider" id="setMemLimit" min="16" max="128" step="2" value="52" />
+              </div>
+              <div class="field">
+                <span class="field-label">Delay Between Queued Generations (sec)</span>
+                <input class="input mono" id="setQueueDelay" type="number" min="0" max="60" value="5" />
               </div>
             </div>
           </div>

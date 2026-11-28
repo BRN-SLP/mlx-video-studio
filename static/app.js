@@ -441,6 +441,7 @@ async function loadSettings() {
   $("setTemp").value = s.default_temperature;
   $("setMemLimit").value = s.memory_warning_gb;
   document.querySelector('[data-display="setMemLimit"]').textContent = `${s.memory_warning_gb} GB`;
+  if ($("setQueueDelay")) $("setQueueDelay").value = s.queue_delay_sec ?? 5;
   $("setVerbose").checked = s.verbose;
   $("setDebugLatents").checked = s.debug_latents;
   $("setNoCompile").checked = s.no_compile;
@@ -919,24 +920,99 @@ function renderClipInspector() {
 function updateJobsUI() {
   const active = state.jobs.find(j => j.status === "running");
   const pending = state.jobs.filter(j => j.status === "running" || j.status === "queued");
+  const genPending = pending
+    .filter(j => j.kind === "generate")
+    .sort((a, b) => {
+      if (a.status === "running" && b.status !== "running") return -1;
+      if (b.status === "running" && a.status !== "running") return 1;
+      return (a.created_at || 0) - (b.created_at || 0);
+    });
 
-  if (active) {
+  // Update Generate button label so queuing while busy is unmistakable
+  const genBtn = $("generateBtn");
+  if (genBtn) {
+    if (genPending.length > 0) {
+      genBtn.textContent = `Add to Queue (${genPending.length})`;
+    } else {
+      genBtn.textContent = "Generate";
+    }
+  }
+
+  // Update Studio right-rail Queue list
+  const qWrap = $("studioQueueWrap");
+  const qList = $("studioQueueList");
+  if (qWrap && qList) {
+    $("studioQueueCount").textContent = String(genPending.length);
+    qWrap.classList.toggle("has-items", genPending.length > 0);
+    qList.innerHTML = "";
+    genPending.forEach((j, idx) => {
+      const card = document.createElement("div");
+      card.className = `rail-queue-card${j.status === "running" ? " running" : ""}`;
+
+      const top = document.createElement("div");
+      top.className = "rail-queue-top mono";
+      const badge = document.createElement("span");
+      badge.style.color = j.status === "running" ? "var(--amber)" : "var(--text-secondary)";
+      badge.textContent = j.status === "running" ? `RUNNING · ${j.progress}%` : `QUEUED #${idx}`;
+      const rm = document.createElement("button");
+      rm.className = "neg-clear-btn";
+      rm.type = "button";
+      rm.title = j.status === "running" ? "Cancel render" : "Remove from queue";
+      rm.textContent = "×";
+      rm.onclick = () => cancelJob(j.id);
+      top.append(badge, rm);
+
+      const promptEl = document.createElement("div");
+      promptEl.className = "rail-queue-prompt";
+      promptEl.textContent = j.meta?.prompt || j.title;
+      promptEl.title = j.meta?.prompt || j.title;
+
+      const stageEl = document.createElement("div");
+      stageEl.className = "rail-queue-stage mono";
+      stageEl.textContent = j.stage || (j.status === "running" ? "Rendering…" : "Waiting");
+
+      card.append(top, promptEl, stageEl);
+      if (j.status === "running") {
+        const track = document.createElement("div");
+        track.className = "progress-track";
+        const fill = document.createElement("div");
+        fill.className = "progress-fill";
+        fill.style.width = `${Math.max(5, j.progress)}%`;
+        track.appendChild(fill);
+        card.appendChild(track);
+      }
+      qList.appendChild(card);
+    });
+  }
+
+  if (active && active.kind === "generate") {
     $("renderOverlay").classList.add("active");
     $("renderTitle").textContent = active.title;
     $("renderPct").textContent = `${active.progress}%`;
     $("renderBar").style.width = `${Math.max(5, active.progress)}%`;
     $("renderStage").textContent = active.stage;
-    $("statusRight").textContent = `${active.stage} (${active.progress}%)`;
+    $("statusRight").textContent = genPending.length > 1
+      ? `${active.stage} (${active.progress}%) · ${genPending.length - 1} queued`
+      : `${active.stage} (${active.progress}%)`;
     $("logDrawerTitle").textContent = `Log · ${active.title}`;
     $("logDrawerBody").textContent = active.logs.join("\n") || "Starting process…";
     $("logDrawerBody").scrollTop = $("logDrawerBody").scrollHeight;
   } else {
     $("renderOverlay").classList.remove("active");
-    $("statusRight").textContent = pending.length ? `${pending.length} queued` : "Ready";
-    const latest = state.jobs[0];
-    if (latest && latest.logs?.length) {
-      $("logDrawerTitle").textContent = `Last Log · ${latest.title} (${latest.status})`;
-      $("logDrawerBody").textContent = latest.logs.join("\n");
+    if (active) {
+      $("statusRight").textContent = `${active.title} (${active.progress}%)`;
+      $("logDrawerTitle").textContent = `Log · ${active.title}`;
+      $("logDrawerBody").textContent = active.logs.join("\n") || "Starting process…";
+    } else {
+      const nextQueued = genPending[0];
+      $("statusRight").textContent = nextQueued
+        ? `${nextQueued.stage} (${genPending.length} in queue)`
+        : (pending.length ? `${pending.length} queued` : "Ready");
+      const latest = state.jobs[0];
+      if (latest && latest.logs?.length) {
+        $("logDrawerTitle").textContent = `Last Log · ${latest.title} (${latest.status})`;
+        $("logDrawerBody").textContent = latest.logs.join("\n");
+      }
     }
   }
 
@@ -1694,14 +1770,20 @@ async function init() {
   $("generateBtn").onclick = async () => {
     const payload = buildGeneratePayload();
     if (!payload.prompt) { showToast("Enter a prompt first"); return; }
+    const busyCount = state.jobs.filter(j => j.kind === "generate" && (j.status === "running" || j.status === "queued")).length;
     try {
       await api("/api/jobs/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      $("logDrawer").classList.add("open");
-      showToast("Generation started");
+      if (busyCount === 0) {
+        $("logDrawer").classList.add("open");
+        showToast("Generation started");
+      } else {
+        const delay = state.settings?.queue_delay_sec ?? 5;
+        showToast(`Added to queue (#${busyCount + 1}) · ${delay}s pause between renders`);
+      }
     } catch (err) { showToast(err.message); }
   };
 
@@ -1828,6 +1910,7 @@ async function init() {
         default_max_tokens: Number($("setMaxTokens").value) || 512,
         default_temperature: Number($("setTemp").value) || 0.7,
         memory_warning_gb: Number($("setMemLimit").value) || 52,
+        queue_delay_sec: Math.max(0, Math.min(60, Number($("setQueueDelay").value) || 0)),
         verbose: $("setVerbose").checked,
         debug_latents: $("setDebugLatents").checked,
         no_compile: $("setNoCompile").checked,

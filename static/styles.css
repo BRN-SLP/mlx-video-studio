@@ -2093,3 +2093,64 @@ input[type="range"].slider::-webkit-slider-thumb:hover {
   background: var(--bg-surface);
   color: var(--text-primary);
 }
+
+/* Studio Right-Rail Generation Queue */
+.rail-queue-wrap {
+  display: none;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border);
+  max-height: 44%;
+  flex-shrink: 0;
+}
+
+.rail-queue-wrap.has-items {
+  display: flex;
+}
+
+.rail-queue-list {
+  overflow-y: auto;
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.rail-queue-card {
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.rail-queue-card.running {
+  border-color: var(--amber);
+}
+
+.rail-queue-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+}
+
+.rail-queue-prompt {
+  font-size: 11px;
+  color: var(--text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.35;
+}
+
+.rail-queue-stage {
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -138,6 +138,7 @@ class SettingsModel(BaseModel):
     default_max_tokens: int = Field(default=512, ge=32, le=4096)
     default_temperature: float = Field(default=0.7, ge=0.0, le=2.0)
     memory_warning_gb: int = Field(default=52, ge=8, le=512)
+    queue_delay_sec: int = Field(default=5, ge=0, le=60)
     no_compile: bool = False
     verbose: bool = False
     debug_latents: bool = False
@@ -514,6 +515,7 @@ class JobManager:
         self.active_proc: asyncio.subprocess.Process | None = None
         self.active_job_id: str | None = None
         self.worker_task: asyncio.Task[None] | None = None
+        self._last_generate_finished_at: float | None = None
 
     def start(self) -> None:
         if self.worker_task is None or self.worker_task.done():
@@ -580,7 +582,24 @@ class JobManager:
             if not job or job.status == "cancelled":
                 self.queue.task_done()
                 continue
+
+            # Optional cooldown between consecutive video generations (default 5s)
+            if job.kind == "generate" and self._last_generate_finished_at is not None:
+                delay = max(0, int(load_settings().queue_delay_sec))
+                elapsed = time.time() - self._last_generate_finished_at
+                rem = int(round(delay - elapsed))
+                while rem > 0 and job.status == "queued":
+                    job.stage = f"Starting in {rem}s…"
+                    await self.broadcast("job_update", job.to_dict())
+                    await asyncio.sleep(1.0)
+                    rem -= 1
+                if job.status == "cancelled":
+                    self.queue.task_done()
+                    continue
+
             await self._run_job(job)
+            if job.kind == "generate":
+                self._last_generate_finished_at = time.time()
             self.queue.task_done()
 
     async def _run_job(self, job: JobRecord) -> None:

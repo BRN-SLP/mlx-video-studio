@@ -131,7 +131,9 @@ def test_cli_preview_and_security_boundaries():
 def test_models_and_gallery_endpoints():
     assert client.get("/api/models").status_code == 200
     assert client.get("/api/gallery").status_code == 200
-    assert client.get("/api/settings").status_code == 200
+    s = client.get("/api/settings")
+    assert s.status_code == 200
+    assert s.json()["queue_delay_sec"] == 5
 
 
 def test_ui_state_persistence_and_clear_jobs():
