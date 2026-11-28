@@ -693,7 +693,6 @@ async function pullCivitaiLora() {
       body: JSON.stringify({ source: src }),
     });
     $("civitaiInput").value = "";
-    $("logDrawer").classList.add("open");
     showToast("Downloading LoRA from Civitai…");
   } catch (err) {
     showToast(err.message);
@@ -707,7 +706,6 @@ async function pullModel(repoId) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ repo_id: repoId }),
     });
-    $("logDrawer").classList.add("open");
     showToast(`Pulling ${repoId}…`);
   } catch (err) {
     showToast(err.message);
@@ -1016,28 +1014,76 @@ function updateJobsUI() {
     }
   }
 
-  // Update inline Pull LoRA status card inside Models & LoRA
-  const pullCard = $("loraPullStatus");
-  if (pullCard) {
-    const pullJob = state.jobs.find(j => j.kind === "pull" && j.meta?.host);
-    if (pullJob && (pullJob.status === "running" || pullJob.status === "queued" || pullJob.status === "failed")) {
-      pullCard.style.display = "flex";
-      $("loraPullTitle").textContent = pullJob.title;
-      $("loraPullPct").textContent = pullJob.status === "failed" ? "ERR" : `${pullJob.progress}%`;
-      $("loraPullPct").style.color = pullJob.status === "failed" ? "var(--red)" : "var(--amber)";
-      $("loraPullBar").style.width = pullJob.status === "failed" ? "100%" : `${Math.max(4, pullJob.progress)}%`;
-      $("loraPullBar").style.background = pullJob.status === "failed" ? "var(--red)" : "var(--amber)";
-      $("loraPullDetail").textContent = pullJob.status === "failed"
-        ? (pullJob.error || pullJob.stage)
-        : (pullJob.logs?.[pullJob.logs.length - 1] || pullJob.stage);
-      $("loraPullActionBtn").onclick = () => {
-        if (pullJob.status === "running" || pullJob.status === "queued") cancelJob(pullJob.id);
+  // Helper to render inline download/convert progress cards on Models & LoRA page
+  function renderPullCards(container, jobs) {
+    if (!container) return;
+    if (!jobs.length) {
+      container.style.display = "none";
+      container.innerHTML = "";
+      return;
+    }
+    container.style.display = "flex";
+    container.innerHTML = "";
+    jobs.forEach(j => {
+      const isFailed = j.status === "failed";
+      const isQueued = j.status === "queued";
+      const card = document.createElement("div");
+      card.className = "lora-card-compact";
+      card.style.borderColor = isFailed ? "rgba(239, 68, 68, 0.55)" : (j.status === "running" ? "var(--amber)" : "var(--border-strong)");
+
+      const top = document.createElement("div");
+      top.className = "lora-compact-row";
+      top.style.justifyContent = "space-between";
+      const title = document.createElement("span");
+      title.className = "lora-file-label mono";
+      title.textContent = j.title;
+      const pct = document.createElement("span");
+      pct.className = "mono";
+      pct.style.cssText = `font-size:11px;flex-shrink:0;color:${isFailed ? "var(--red)" : (isQueued ? "var(--text-muted)" : "var(--amber)")};`;
+      pct.textContent = isFailed ? "ERR" : (isQueued ? "QUEUED" : `${j.progress}%`);
+      top.append(title, pct);
+
+      const track = document.createElement("div");
+      track.className = "progress-track";
+      const fill = document.createElement("div");
+      fill.className = "progress-fill";
+      fill.style.width = isFailed ? "100%" : (isQueued ? "0%" : `${Math.max(4, j.progress)}%`);
+      fill.style.background = isFailed ? "var(--red)" : "var(--amber)";
+      track.appendChild(fill);
+
+      const bot = document.createElement("div");
+      bot.className = "lora-compact-row";
+      bot.style.cssText = "justify-content:space-between;font-size:11px;color:var(--text-secondary);";
+      const detail = document.createElement("span");
+      detail.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+      detail.textContent = isFailed
+        ? (j.error || j.stage)
+        : (j.logs?.[j.logs.length - 1] || j.stage);
+      detail.title = detail.textContent;
+      const btn = document.createElement("button");
+      btn.className = "neg-clear-btn";
+      btn.type = "button";
+      btn.title = isFailed ? "Dismiss" : "Cancel";
+      btn.textContent = "×";
+      btn.onclick = () => {
+        if (j.status === "running" || j.status === "queued") cancelJob(j.id);
         else clearOldRuns(false);
       };
-    } else {
-      pullCard.style.display = "none";
-    }
+      bot.append(detail, btn);
+
+      card.append(top, track, bot);
+      container.appendChild(card);
+    });
   }
+
+  const loraPullJobs = state.jobs.filter(
+    j => j.kind === "pull" && j.meta?.host && ["running", "queued", "failed"].includes(j.status)
+  );
+  const modelPullJobs = state.jobs.filter(
+    j => ((j.kind === "pull" && !j.meta?.host) || j.kind === "convert") && ["running", "queued", "failed"].includes(j.status)
+  );
+  renderPullCards($("loraPullList"), loraPullJobs);
+  renderPullCards($("modelPullList"), modelPullJobs);
 
   // Update Gallery Active Queue strip
   const strip = $("queueStrip");
@@ -1112,7 +1158,7 @@ function connectJobStream() {
       }
     } else if (prevStatus !== "failed" && job.status === "failed") {
       showToast(`Job failed: ${job.error || job.stage}`);
-      $("logDrawer").classList.add("open");
+      if (job.kind === "generate") $("logDrawer").classList.add("open");
     }
   });
 }
@@ -1883,8 +1929,6 @@ async function init() {
         }),
       });
       closeModal("convertModal");
-      switchView("studio");
-      $("logDrawer").classList.add("open");
       showToast("Conversion started");
     } catch (err) { showToast(err.message); }
   };
