@@ -232,3 +232,24 @@ def test_civitai_parser_and_prompt_templates():
             server.PROMPTS_FILE.write_text(orig, encoding="utf-8")
         else:
             server.PROMPTS_FILE.unlink(missing_ok=True)
+
+
+def test_model_delete_and_safety_guard():
+    # Must block deleting arbitrary paths or root cache directories
+    assert client.post("/api/models/delete", json={"local_path": "/etc"}).status_code == 403
+    settings = server.load_settings()
+    local_dir = server._expand(settings.local_models_dir)
+    assert client.post("/api/models/delete", json={"local_path": str(local_dir)}).status_code == 403
+
+    # Direct child directory inside local_models_dir can be deleted safely
+    dummy = local_dir / "_test_delete_model_dir"
+    dummy.mkdir(parents=True, exist_ok=True)
+    (dummy / "config.json").write_text("{}", encoding="utf-8")
+    try:
+        r = client.post("/api/models/delete", json={"local_path": str(dummy)})
+        assert r.status_code == 200
+        assert not dummy.exists()
+    finally:
+        if dummy.exists():
+            import shutil
+            shutil.rmtree(dummy, ignore_errors=True)

@@ -328,6 +328,10 @@ class RevealRequest(BaseModel):
     path: str = Field(..., min_length=1, max_length=1000)
 
 
+class DeleteModelRequest(BaseModel):
+    local_path: str = Field(..., min_length=1, max_length=1000)
+
+
 # ---------------------------------------------------------------------------
 # CLI Command Builders (Pure argv lists — never shell=True)
 # ---------------------------------------------------------------------------
@@ -1010,6 +1014,24 @@ async def api_save_ui_state(request: Request) -> dict[str, Any]:
 @app.get("/api/models")
 async def api_models() -> dict[str, Any]:
     return scan_models(load_settings())
+
+
+@app.post("/api/models/delete")
+async def api_delete_model(req: DeleteModelRequest) -> dict[str, Any]:
+    settings = load_settings()
+    hf_dir = _expand(settings.hf_cache_dir)
+    local_dir = _expand(settings.local_models_dir)
+    target = _expand(req.local_path)
+
+    is_hf_child = target.parent == hf_dir and target.name.startswith("models--")
+    is_local_child = target.parent == local_dir and not target.name.startswith(".")
+    if not (is_hf_child or is_local_child):
+        raise HTTPException(status_code=403, detail="Only direct model folders inside HF cache or local_models_dir can be deleted")
+    if not target.is_dir():
+        raise HTTPException(status_code=404, detail="Model folder not found")
+
+    shutil.rmtree(target)
+    return {"deleted": str(target)}
 
 
 @app.delete("/api/loras/{filename}")

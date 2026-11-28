@@ -509,34 +509,77 @@ function renderModels() {
     info.append(titleRow, repoEl, tagsEl);
 
     const actWrap = document.createElement("div");
+    actWrap.style.cssText = "display:flex;align-items:center;gap:6px;flex-shrink:0;";
+    const isActiveModel = $("modelSelect").value === m.repo || (m.local_path && $("wanModelDir").value.trim() === m.local_path);
     const btn = document.createElement("button");
-    btn.className = `btn btn-sm ${m.status === "installed" ? "btn-primary" : ""}`;
     if (m.status === "installed") {
-      btn.textContent = "Use in Studio";
-      btn.onclick = () => {
-        const sel = $("modelSelect");
-        let found = false;
-        for (const opt of sel.options) {
-          if (opt.value === m.repo) { sel.value = m.repo; found = true; break; }
-        }
-        if (!found) {
-          const opt = document.createElement("option");
-          opt.value = m.repo;
-          opt.dataset.family = m.family;
-          opt.textContent = m.name;
-          sel.appendChild(opt);
-          sel.value = m.repo;
-        }
-        if (m.family === "wan" && m.local_path) $("wanModelDir").value = m.local_path;
-        applyModelFamily();
-        switchView("studio");
-        showToast(`Selected ${m.name}`);
-      };
+      if (isActiveModel) {
+        btn.className = "btn btn-sm";
+        btn.textContent = "Unload";
+        btn.title = "Unload / detach model from Studio";
+        btn.onclick = () => {
+          if (m.family === "wan") $("wanModelDir").value = "";
+          $("modelSelect").selectedIndex = 0;
+          applyModelFamily();
+          scheduleSaveUiState();
+          renderModels();
+          showToast(`Unloaded ${m.name} from Studio`);
+        };
+      } else {
+        btn.className = "btn btn-sm btn-primary";
+        btn.textContent = "Use in Studio";
+        btn.onclick = () => {
+          const sel = $("modelSelect");
+          let found = false;
+          for (const opt of sel.options) {
+            if (opt.value === m.repo) { sel.value = m.repo; found = true; break; }
+          }
+          if (!found) {
+            const opt = document.createElement("option");
+            opt.value = m.repo;
+            opt.dataset.family = m.family;
+            opt.textContent = m.name;
+            sel.appendChild(opt);
+            sel.value = m.repo;
+          }
+          if (m.family === "wan" && m.local_path) $("wanModelDir").value = m.local_path;
+          applyModelFamily();
+          scheduleSaveUiState();
+          renderModels();
+          showToast(`Loaded ${m.name} in Studio`);
+        };
+      }
+      actWrap.appendChild(btn);
+
+      if (m.local_path) {
+        const delBtn = document.createElement("button");
+        delBtn.className = "btn btn-sm btn-danger";
+        delBtn.textContent = "Delete";
+        delBtn.title = `Delete ${m.local_path} from disk`;
+        delBtn.onclick = async () => {
+          if (!window.confirm(`Delete model "${m.name}" (${m.size_gb} GB) from disk?`)) return;
+          try {
+            await api("/api/models/delete", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ local_path: m.local_path }),
+            });
+            if ($("wanModelDir").value.trim() === m.local_path) $("wanModelDir").value = "";
+            scheduleSaveUiState();
+            await loadModels();
+            showToast(`Deleted ${m.name}`);
+          } catch (err) {
+            showToast(`Delete failed: ${err.message}`);
+          }
+        };
+        actWrap.appendChild(delBtn);
+      }
     } else {
+      btn.className = "btn btn-sm";
       btn.textContent = "Pull from HF";
       btn.onclick = () => pullModel(m.repo);
+      actWrap.appendChild(btn);
     }
-    actWrap.appendChild(btn);
 
     row.append(info, actWrap);
     list.appendChild(row);
@@ -616,8 +659,21 @@ function renderLorasAndUpscalers() {
       const useBtn = document.createElement("button");
       useBtn.className = `btn btn-sm ${attached ? "btn-primary" : ""}`;
       useBtn.style.cssText = "flex:1;height:26px;font-size:11.5px;";
-      useBtn.textContent = attached ? "Attached ✓" : "Attach in Studio";
+      useBtn.textContent = attached ? "Unload (Attached ✓)" : "Attach in Studio";
+      useBtn.title = attached ? "Click to unload LoRA from Studio" : "Attach LoRA in Studio";
       useBtn.onclick = () => {
+        if (attached) {
+          if (state.family === "ltx") {
+            setLtxLoraAttached("");
+          } else {
+            state.wanLoras = state.wanLoras.filter(x => x.path !== l.path);
+            renderWanLoras();
+          }
+          scheduleSaveUiState();
+          renderLorasAndUpscalers();
+          showToast(`Unloaded ${l.name.replace(/\.safetensors$/i, "")}`);
+          return;
+        }
         if (state.family === "ltx") {
           setLtxLoraAttached(l.path);
         } else {
@@ -1740,6 +1796,15 @@ async function init() {
   $("addWanLoraBtn").onclick = () => {
     state.wanLoras.push({ path: "", strength: 1.0, scope: "high", custom: true });
     renderWanLoras();
+  };
+
+  $("clearAllLorasBtn").onclick = () => {
+    setLtxLoraAttached("");
+    state.wanLoras = [];
+    renderWanLoras();
+    renderLorasAndUpscalers();
+    scheduleSaveUiState();
+    showToast("All LoRAs unloaded from Studio");
   };
 
   $("clearLtxLoraBtn").onclick = () => {
